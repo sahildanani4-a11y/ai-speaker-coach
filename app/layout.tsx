@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({
   children,
-}: Readexp<{
+}: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
