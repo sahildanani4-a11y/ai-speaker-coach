@@ -28,6 +28,38 @@ interface CoachingFeedback {
   actionableTips: string[];
 }
 
+const MAX_RECORD_SECONDS = 120;
+const MIN_RECORD_SECONDS = 2;
+const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
+const MIN_AUDIO_BYTES = 1024;
+const MAX_TOPIC_LENGTH = 300;
+
+const PREFERRED_MIME_TYPES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/mp4',
+  'audio/ogg;codecs=opus',
+  'audio/ogg',
+];
+
+function getSupportedMimeType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return undefined;
+  }
+  return PREFERRED_MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+}
+
+function getExtensionFromMimeType(mimeType: string): string {
+  const base = mimeType.split(';')[0].trim().toLowerCase();
+  if (base.includes('mp4') || base.includes('m4a')) return 'mp4';
+  if (base.includes('ogg')) return 'ogg';
+  if (base.includes('wav')) return 'wav';
+  if (base.includes('mpeg') || base.includes('mp3')) return 'mp3';
+  if (base.includes('aac')) return 'aac';
+  if (base.includes('flac')) return 'flac';
+  return 'webm';
+}
+
 const PRESET_TOPICS = [
   {
     id: 'dns',
@@ -65,30 +97,115 @@ export default function SpeakingCoachPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [feedback, setFeedback] = useState<CoachingFeedback | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [limitReached, setLimitReached] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const isStartingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  const revokeCurrentAudioUrl = () => {
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+  };
+
+  const stopStreamTracks = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+  };
+
+  const stopRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.stop();
+    }
+    setIsRecording(false);
+    stopStreamTracks();
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      const recorder = mediaRecorderRef.current;
+      if (recorder) {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        recorder.onerror = null;
+        if (recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // Ignore errors while tearing down on unmount.
+          }
+        }
+        mediaRecorderRef.current = null;
+      }
+      stopStreamTracks();
+      revokeCurrentAudioUrl();
+    };
+  }, []);
 
   useEffect(() => {
     if (isRecording) {
       timerRef.current = setInterval(() => {
-        setRecordDuration((prev) => prev + 1);
+        setRecordDuration((prev) => {
+          const next = prev + 1;
+          if (next >= MAX_RECORD_SECONDS) {
+            return MAX_RECORD_SECONDS;
+          }
+          return next;
+        });
       }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
     }
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
     };
   }, [isRecording]);
 
-  const currentTopicDisplay = customTopic.trim() ? customTopic : selectedTopic;
+  useEffect(() => {
+    if (isRecording && recordDuration >= MAX_RECORD_SECONDS) {
+      setLimitReached(true);
+      stopRecording();
+    }
+  }, [isRecording, recordDuration]);
+
+  const currentTopicDisplay = customTopic.trim() ? customTopic.trim() : selectedTopic;
 
   const startRecording = async () => {
+    if (analyzing || isStartingRef.current || isRecording) return;
+
+    if (
+      typeof window === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setErrorMsg('Audio recording is not supported in this browser. Try Chrome, Edge, Firefox, or Safari.');
+      return;
+    }
+
+    isStartingRef.current = true;
     setErrorMsg(null);
     setFeedback(null);
+    setLimitReached(false);
+    revokeCurrentAudioUrl();
     setAudioUrl(null);
     setAudioBlob(null);
     setRecordDuration(0);
@@ -96,11 +213,16 @@ export default function SpeakingCoachPage() {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!isMountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
 
-      const recorder = new MediaRecorder(stream, {
-        mimeType: MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4'
-      });
+      const preferredMimeType = getSupportedMimeType();
+      const recorder = preferredMimeType
+        ? new MediaRecorder(stream, { mimeType: preferredMimeType })
+        : new MediaRecorder(stream);
 
       recorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
@@ -108,10 +230,34 @@ export default function SpeakingCoachPage() {
         }
       };
 
+      recorder.onerror = () => {
+        if (!isMountedRef.current) return;
+        setErrorMsg('Recording error occurred. Please try recording again.');
+        setIsRecording(false);
+        stopStreamTracks();
+      };
+
       recorder.onstop = () => {
-        const mimeType = recorder.mimeType || 'audio/webm';
+        stopStreamTracks();
+        if (!isMountedRef.current) return;
+
+        const fallbackType = preferredMimeType || 'audio/webm';
+        const mimeType = recorder.mimeType || fallbackType;
         const blob = new Blob(audioChunksRef.current, { type: mimeType });
+
+        if (blob.size < MIN_AUDIO_BYTES) {
+          setErrorMsg('Recording was empty or too short. Please record for at least 2 seconds.');
+          return;
+        }
+
+        if (blob.size > MAX_AUDIO_BYTES) {
+          setErrorMsg('Recording exceeded the 4 MB upload limit. Please try a shorter response.');
+          return;
+        }
+
+        revokeCurrentAudioUrl();
         const url = URL.createObjectURL(blob);
+        audioUrlRef.current = url;
         setAudioBlob(blob);
         setAudioUrl(url);
       };
@@ -119,47 +265,76 @@ export default function SpeakingCoachPage() {
       mediaRecorderRef.current = recorder;
       recorder.start(250);
       setIsRecording(true);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      setErrorMsg('Microphone access denied or audio device not found. Please enable permissions.');
-    }
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
+      stopStreamTracks();
+      if (isMountedRef.current) {
+        setErrorMsg('Microphone access denied or audio device not found. Please enable permissions.');
       }
+    } finally {
+      isStartingRef.current = false;
     }
   };
 
   const handleAnalyze = async () => {
-    if (!audioBlob) return;
+    if (!audioBlob || analyzing) return;
+
+    if (recordDuration < MIN_RECORD_SECONDS || audioBlob.size < MIN_AUDIO_BYTES) {
+      setErrorMsg('Please record at least 2 seconds of audio before requesting feedback.');
+      return;
+    }
+
+    if (audioBlob.size > MAX_AUDIO_BYTES) {
+      setErrorMsg('Recording exceeds the 4 MB upload limit. Please record a shorter response.');
+      return;
+    }
+
     setAnalyzing(true);
     setErrorMsg(null);
 
     try {
       const formData = new FormData();
-      formData.append('audio', audioBlob, 'response.webm');
-      formData.append('topic', currentTopicDisplay);
+      const extension = getExtensionFromMimeType(audioBlob.type);
+      formData.append('audio', audioBlob, `response.${extension}`);
+      formData.append('topic', currentTopicDisplay.slice(0, MAX_TOPIC_LENGTH));
 
       const res = await fetch('/api/analyze', {
         method: 'POST',
         body: formData,
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to process audio feedback.');
+      const rawText = await res.text();
+      let data: (CoachingFeedback & { error?: string }) | null = null;
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as CoachingFeedback & { error?: string };
+        } catch {
+          data = null;
+        }
       }
+
+      if (!res.ok) {
+        const fallbackMessage =
+          res.status === 413
+            ? 'Recording is too large for upload. Please try a shorter response (under 2 minutes).'
+            : res.status === 429
+            ? 'Rate limit reached. Please wait a moment and try again.'
+            : `Failed to process audio feedback (HTTP ${res.status}).`;
+        throw new Error(data?.error || fallbackMessage);
+      }
+
+      if (!data) {
+        throw new Error('Received an invalid response from the coaching service.');
+      }
+
       setFeedback(data);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      setErrorMsg(err.message || 'Error communicating with coach service.');
+      setErrorMsg(err instanceof Error ? err.message : 'Error communicating with coach service.');
     } finally {
-      setAnalyzing(false);
+      if (isMountedRef.current) {
+        setAnalyzing(false);
+      }
     }
   };
 
@@ -225,6 +400,7 @@ export default function SpeakingCoachPage() {
               </label>
               <input
                 type="text"
+                maxLength={MAX_TOPIC_LENGTH}
                 placeholder="e.g. Explain how REST APIs differ from GraphQL..."
                 value={customTopic}
                 onChange={(e) => setCustomTopic(e.target.value)}
@@ -240,7 +416,7 @@ export default function SpeakingCoachPage() {
                 <Mic className="w-4 h-4 text-indigo-400" /> 2. Audio Capture
               </span>
               <span className="font-mono bg-slate-800 px-2 py-0.5 rounded text-slate-300">
-                {formatTime(recordDuration)}
+                {formatTime(recordDuration)} / {formatTime(MAX_RECORD_SECONDS)}
               </span>
             </div>
 
@@ -260,7 +436,8 @@ export default function SpeakingCoachPage() {
                 )}
                 <button
                   onClick={isRecording ? stopRecording : startRecording}
-                  className={`relative z-10 w-24 h-24 rounded-full flex flex-col items-center justify-center transition-all shadow-lg ${
+                  disabled={analyzing}
+                  className={`relative z-10 w-24 h-24 rounded-full flex flex-col items-center justify-center transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed ${
                     isRecording
                       ? 'bg-red-600 hover:bg-red-700 text-white ring-4 ring-red-500/30 scale-105'
                       : 'bg-indigo-600 hover:bg-indigo-500 text-white hover:scale-105 ring-4 ring-indigo-500/20'
@@ -282,9 +459,11 @@ export default function SpeakingCoachPage() {
               <p className="text-xs text-slate-400 mt-4">
                 {isRecording
                   ? 'Recording in progress... Click stop when finished.'
+                  : limitReached && audioUrl
+                  ? 'Reached the 2-minute limit. Listen or submit for AI critique.'
                   : audioUrl
                   ? 'Response recorded! Listen or submit for AI critique.'
-                  : 'Tap Record and speak for 30–60 seconds.'}
+                  : 'Tap Record and speak for 30–60 seconds (max 2 minutes).'}
               </p>
             </div>
 
