@@ -1,9 +1,33 @@
 import type { Metadata } from 'next';
+import { Instrument_Serif, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 
+const instrumentSerif = Instrument_Serif({
+  subsets: ['latin'],
+  weight: '400',
+  style: ['normal', 'italic'],
+  variable: '--font-serif',
+  display: 'swap',
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-mono',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'AI Speaking & Knowledge Coach',
-  description: 'Practice real-time speaking and get instant feedback on clarity, filler words, and subject accuracy with Gemini 3.8 Flash.',
+  title: 'Articulate — AI Speaking & Knowledge Studio',
+  description:
+    'A calm, precision speaking studio powered by Gemini 3.8 Flash. Practice delivery, catch filler words, sharpen structure, and verify accuracy.',
 };
 
 export default function RootLayout({
@@ -12,9 +36,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-[#050814] text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
-        {children}
+    <html
+      lang="en"
+      className={`dark ${instrumentSerif.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="min-h-screen bg-obsidian font-sans text-alabaster antialiased selection:bg-copper/30 selection:text-alabaster">
+        <div className="studio-grain" aria-hidden="true" />
+        <div className="relative z-10">{children}</div>
       </body>
     </html>
   );

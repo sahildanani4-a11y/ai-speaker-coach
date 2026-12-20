@@ -4,28 +4,19 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Mic,
   Square,
-  Sparkles,
-  RefreshCw,
-  Award,
+  ArrowRight,
   AlertCircle,
-  Volume2,
-  BookOpen,
-  Brain,
-  ChevronRight,
-  MessageSquare,
   Play,
   Pause,
   RotateCcw,
   Copy,
   Check,
-  History,
   Trash2,
   TrendingUp,
   TrendingDown,
-  Lightbulb,
-  Clock,
-  Radio,
   X,
+  ArrowUpRight,
+  RefreshCw,
 } from 'lucide-react';
 
 interface CoachingFeedback {
@@ -53,8 +44,8 @@ interface PracticeAttempt {
 
 interface PresetTopic {
   id: string;
+  index: string;
   title: string;
-  shortTitle: string;
   description: string;
   domain: string;
   targetSec: number;
@@ -63,34 +54,38 @@ interface PresetTopic {
 const PRESET_TOPICS: PresetTopic[] = [
   {
     id: 'dns',
+    index: '01',
     title: 'Explain DNS in 60 Seconds',
-    shortTitle: 'Explain DNS',
-    description: 'Summarize how the Domain Name System translates web addresses to IP addresses for non-engineers.',
-    domain: 'Systems',
+    description:
+      'Summarize how the Domain Name System translates human-readable web addresses into IP addresses for non-engineers.',
+    domain: 'SYSTEMS',
     targetSec: 60,
   },
   {
     id: 'pitch',
+    index: '02',
     title: 'Elevator Pitch for an AI Startup',
-    shortTitle: 'AI Startup Pitch',
-    description: 'Persuade investors why your productivity product deserves a $500K pre-seed check.',
-    domain: 'Pitching',
+    description:
+      'Persuade investors why your productivity product deserves a $500K pre-seed check.',
+    domain: 'PITCHING',
     targetSec: 60,
   },
   {
     id: 'quantum',
-    title: 'Quantum Computing to a 10-Year Old',
-    shortTitle: 'Quantum Basics',
-    description: 'Use vivid everyday analogies to explain qubits and superposition simply and accurately.',
-    domain: 'Science',
+    index: '03',
+    title: 'Quantum Computing to a 10-Year-Old',
+    description:
+      'Use vivid everyday analogies to explain qubits and superposition simply and accurately.',
+    domain: 'SCIENCE',
     targetSec: 60,
   },
   {
     id: 'conflict',
+    index: '04',
     title: 'Resolving Workplace Disagreements',
-    shortTitle: 'Conflict (STAR)',
-    description: 'Use the STAR technique to describe navigating a tough cross-team dispute.',
-    domain: 'Interview',
+    description:
+      'Use the STAR technique to describe navigating a tough cross-team dispute.',
+    domain: 'INTERVIEW',
     targetSec: 90,
   },
 ];
@@ -102,7 +97,7 @@ const MIN_AUDIO_BYTES = 1024;
 const MAX_TOPIC_LENGTH = 300;
 const HISTORY_STORAGE_KEY = 'ai-speaker-coach:history:v1';
 const MAX_HISTORY_ITEMS = 20;
-const WAVE_BAR_COUNT = 14;
+const WAVE_BAR_COUNT = 22;
 const PLAYBACK_RATES = [1, 1.25, 1.5] as const;
 
 const PREFERRED_MIME_TYPES = [
@@ -135,7 +130,7 @@ function formatTime(secs: number): string {
   const safe = Number.isFinite(secs) && secs >= 0 ? Math.floor(secs) : 0;
   const mins = Math.floor(safe / 60);
   const remaining = safe % 60;
-  return `${mins}:${remaining < 10 ? '0' : ''}${remaining}`;
+  return `${mins < 10 ? '0' : ''}${mins}:${remaining < 10 ? '0' : ''}${remaining}`;
 }
 
 function formatRelativeDate(iso: string): string {
@@ -143,7 +138,7 @@ function formatRelativeDate(iso: string): string {
   if (Number.isNaN(date.getTime())) return '';
   const diffMs = Date.now() - date.getTime();
   const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 1) return 'Just now';
+  if (diffMin < 1) return 'now';
   if (diffMin < 60) return `${diffMin}m ago`;
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24) return `${diffHr}h ago`;
@@ -153,43 +148,43 @@ function formatRelativeDate(iso: string): string {
 function getScoreTone(score: number) {
   if (score >= 80) {
     return {
-      label: 'Excellent Delivery',
-      stroke: '#34d399',
-      text: 'text-emerald-300',
-      badgeBg: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300',
-      bar: 'bg-emerald-400',
+      label: 'Commanding delivery.',
+      stroke: '#4CC38A',
+      text: 'text-[#4CC38A]',
+      bar: '#4CC38A',
+      chip: 'border-[#4CC38A]/30 bg-[#4CC38A]/10 text-[#4CC38A]',
     };
   }
   if (score >= 60) {
     return {
-      label: 'Solid Presentation',
-      stroke: '#818cf8',
-      text: 'text-indigo-300',
-      badgeBg: 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300',
-      bar: 'bg-indigo-400',
+      label: 'Sharp & composed.',
+      stroke: '#F0A854',
+      text: 'text-[#F0A854]',
+      bar: '#F0A854',
+      chip: 'border-[#F0A854]/30 bg-[#F0A854]/10 text-[#F0A854]',
     };
   }
   if (score >= 40) {
     return {
-      label: 'Getting Stronger',
-      stroke: '#fbbf24',
-      text: 'text-amber-300',
-      badgeBg: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
-      bar: 'bg-amber-400',
+      label: 'Taking clear shape.',
+      stroke: '#E59A4B',
+      text: 'text-[#E59A4B]',
+      bar: '#E59A4B',
+      chip: 'border-[#E59A4B]/30 bg-[#E59A4B]/10 text-[#E59A4B]',
     };
   }
   return {
-    label: 'Room for Polish',
-    stroke: '#fb7185',
-    text: 'text-rose-300',
-    badgeBg: 'bg-rose-500/15 border-rose-500/30 text-rose-300',
-    bar: 'bg-rose-400',
+    label: 'Room for polish.',
+    stroke: '#E56868',
+    text: 'text-[#E56868]',
+    bar: '#E56868',
+    chip: 'border-[#E56868]/30 bg-[#E56868]/10 text-[#E56868]',
   };
 }
 
-function ScoreRing({ score }: { score: number }) {
-  const size = 88;
-  const strokeWidth = 7;
+function ScoreArc({ score }: { score: number }) {
+  const size = 96;
+  const strokeWidth = 5;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, score));
@@ -197,14 +192,14 @@ function ScoreRing({ score }: { score: number }) {
   const tone = getScoreTone(clamped);
 
   return (
-    <div className="relative flex-shrink-0 w-[88px] h-[88px] flex items-center justify-center">
+    <div className="relative flex-shrink-0 w-24 h-24 flex items-center justify-center">
       <svg width={size} height={size} className="-rotate-90">
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="rgba(148,163,184,0.15)"
+          stroke="rgba(244,241,234,0.1)"
           strokeWidth={strokeWidth}
         />
         <circle
@@ -217,12 +212,14 @@ function ScoreRing({ score }: { score: number }) {
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.16, 1, 0.3, 1)' }}
+          style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className={`text-2xl font-extrabold leading-none ${tone.text}`}>{clamped}</span>
-        <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mt-0.5">
+        <span className="font-mono text-2xl font-medium tracking-tight text-alabaster leading-none">
+          {clamped}
+        </span>
+        <span className="font-mono text-[9px] text-stone-dim uppercase tracking-[0.16em] mt-1">
           / 100
         </span>
       </div>
@@ -238,7 +235,7 @@ export default function SpeakingCoachPage() {
   const [recordedDuration, setRecordedDuration] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const [audioLevels, setAudioLevels] = useState<number[]>(() => Array(WAVE_BAR_COUNT).fill(10));
+  const [audioLevels, setAudioLevels] = useState<number[]>(() => Array(WAVE_BAR_COUNT).fill(8));
   const [analyzing, setAnalyzing] = useState(false);
   const [feedback, setFeedback] = useState<CoachingFeedback | null>(null);
   const [activeAttemptId, setActiveAttemptId] = useState<string | null>(null);
@@ -248,7 +245,7 @@ export default function SpeakingCoachPage() {
   const [limitReached, setLimitReached] = useState(false);
   const [copiedTranscript, setCopiedTranscript] = useState(false);
 
-  // Custom audio player state
+  // Custom tape-deck audio player state
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [playbackDuration, setPlaybackDuration] = useState(0);
@@ -266,7 +263,7 @@ export default function SpeakingCoachPage() {
   const isStartingRef = useRef(false);
   const isMountedRef = useRef(true);
   const latestRecordDurationRef = useRef(0);
-  const feedbackTopRef = useRef<HTMLDivElement | null>(null);
+  const critiqueStageRef = useRef<HTMLDivElement | null>(null);
 
   const selectedPreset = PRESET_TOPICS.find((t) => t.id === selectedTopicId) ?? PRESET_TOPICS[0];
   const isCustom = customTopic.trim().length > 0;
@@ -274,7 +271,7 @@ export default function SpeakingCoachPage() {
   const currentTopicDescription = isCustom ? '' : selectedPreset.description;
   const currentTargetSec = isCustom ? 60 : selectedPreset.targetSec;
 
-  // Load saved history from localStorage after mount (avoids hydration mismatch)
+  // Load history cleanly after mount to prevent hydration mismatches
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
@@ -284,7 +281,7 @@ export default function SpeakingCoachPage() {
         setHistory(parsed.slice(0, MAX_HISTORY_ITEMS) as PracticeAttempt[]);
       }
     } catch {
-      // Ignore storage access or parse errors.
+      // Ignore storage access errors.
     }
   }, []);
 
@@ -293,7 +290,7 @@ export default function SpeakingCoachPage() {
     try {
       window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
     } catch {
-      // Ignore quota or private-mode errors.
+      // Ignore quota/private-mode errors.
     }
   }, []);
 
@@ -308,7 +305,7 @@ export default function SpeakingCoachPage() {
       audioContextRef.current = null;
     }
     if (isMountedRef.current) {
-      setAudioLevels(Array(WAVE_BAR_COUNT).fill(10));
+      setAudioLevels(Array(WAVE_BAR_COUNT).fill(8));
     }
   }, []);
 
@@ -412,38 +409,46 @@ export default function SpeakingCoachPage() {
 
   const startAudioMonitoring = (stream: MediaStream) => {
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 64;
-      analyser.smoothingTimeConstant = 0.72;
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.7;
       source.connect(analyser);
 
       audioContextRef.current = ctx;
       analyserRef.current = analyser;
 
       const data = new Uint8Array(analyser.frequencyBinCount);
+      const half = Math.floor(WAVE_BAR_COUNT / 2);
+
       const tick = () => {
         if (!analyserRef.current || !isMountedRef.current) return;
         analyserRef.current.getByteFrequencyData(data);
-        const bars: number[] = [];
-        const step = Math.max(1, Math.floor(data.length / WAVE_BAR_COUNT));
-        for (let i = 0; i < WAVE_BAR_COUNT; i++) {
+
+        // Build symmetrical center-weighted broadcast VU meter
+        const rawHalf: number[] = [];
+        const step = Math.max(1, Math.floor((data.length * 0.65) / half));
+        for (let i = 0; i < half; i++) {
           let sum = 0;
           for (let j = 0; j < step; j++) {
             sum += data[Math.min(data.length - 1, i * step + j)] || 0;
           }
           const avg = sum / step;
-          bars.push(Math.max(12, Math.min(100, Math.round((avg / 190) * 100))));
+          rawHalf.push(Math.max(10, Math.min(100, Math.round((avg / 185) * 100))));
         }
-        setAudioLevels(bars);
+
+        const mirrored = [...rawHalf.slice().reverse(), ...rawHalf];
+        setAudioLevels(mirrored);
         rafRef.current = requestAnimationFrame(tick);
       };
       rafRef.current = requestAnimationFrame(tick);
     } catch {
-      // Visualizer is optional; never block recording if Web Audio fails.
+      // Visualizer is decorative; never block recording.
     }
   };
 
@@ -455,7 +460,9 @@ export default function SpeakingCoachPage() {
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === 'undefined'
     ) {
-      setErrorMsg('Audio recording is not supported in this browser. Try Chrome, Edge, Firefox, or Safari.');
+      setErrorMsg(
+        'Audio recording is not supported in this browser. Try Chrome, Edge, Firefox, or Safari.'
+      );
       return;
     }
 
@@ -505,12 +512,12 @@ export default function SpeakingCoachPage() {
         const blob = new Blob(audioChunksRef.current, { type: mimeType });
 
         if (blob.size < MIN_AUDIO_BYTES) {
-          setErrorMsg('Recording was empty or too short. Please record for at least 2 seconds.');
+          setErrorMsg('Recording was empty or too short. Please speak for at least 2 seconds.');
           return;
         }
 
         if (blob.size > MAX_AUDIO_BYTES) {
-          setErrorMsg('Recording exceeded the 4 MB upload limit. Please try a shorter response.');
+          setErrorMsg('Recording exceeded the 4 MB upload limit. Please try a shorter take.');
           return;
         }
 
@@ -532,7 +539,7 @@ export default function SpeakingCoachPage() {
       console.error(err);
       stopStreamTracks();
       if (isMountedRef.current) {
-        setErrorMsg('Microphone access denied or audio device not found. Please enable permissions.');
+        setErrorMsg('Microphone access denied or audio device not found. Enable permissions and retry.');
       }
     } finally {
       isStartingRef.current = false;
@@ -543,12 +550,12 @@ export default function SpeakingCoachPage() {
     if (!audioBlob || analyzing) return;
 
     if (recordedDuration < MIN_RECORD_SECONDS || audioBlob.size < MIN_AUDIO_BYTES) {
-      setErrorMsg('Please record at least 2 seconds of audio before requesting feedback.');
+      setErrorMsg('Please record at least 2 seconds before requesting feedback.');
       return;
     }
 
     if (audioBlob.size > MAX_AUDIO_BYTES) {
-      setErrorMsg('Recording exceeds the 4 MB upload limit. Please record a shorter response.');
+      setErrorMsg('Recording exceeds the 4 MB upload limit. Please record a shorter take.');
       return;
     }
 
@@ -589,10 +596,10 @@ export default function SpeakingCoachPage() {
       if (!res.ok) {
         const fallbackMessage =
           res.status === 413
-            ? 'Recording is too large for upload. Please try a shorter response (under 2 minutes).'
+            ? 'Recording is too large for upload. Keep takes under 2 minutes.'
             : res.status === 429
-            ? 'Rate limit reached. Please wait a moment and try again.'
-            : `Failed to process audio feedback (HTTP ${res.status}).`;
+            ? 'Rate limit reached. Wait a moment and try again.'
+            : `Unable to analyze audio (HTTP ${res.status}).`;
         throw new Error(data?.error || fallbackMessage);
       }
 
@@ -615,7 +622,7 @@ export default function SpeakingCoachPage() {
 
       if (window.innerWidth < 1024) {
         setTimeout(() => {
-          feedbackTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          critiqueStageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 120);
       }
     } catch (err) {
@@ -628,7 +635,7 @@ export default function SpeakingCoachPage() {
     }
   };
 
-  // Custom audio player controls
+  // Audio player handlers
   const togglePlay = () => {
     const el = audioElRef.current;
     if (!el) return;
@@ -675,12 +682,11 @@ export default function SpeakingCoachPage() {
     setFeedback(attempt.feedback);
     setActiveAttemptId(attempt.id);
     setActiveAttemptTopic(attempt.topic);
-    feedbackTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    critiqueStageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const deleteAttempt = (id: string) => {
-    const next = history.filter((item) => item.id !== id);
-    persistHistory(next);
+    persistHistory(history.filter((item) => item.id !== id));
     if (activeAttemptId === id) {
       setActiveAttemptId(null);
     }
@@ -691,7 +697,6 @@ export default function SpeakingCoachPage() {
     setActiveAttemptId(null);
   };
 
-  // Compute score delta against previous attempt on the same topic
   const getDeltaForAttempt = (attempt: PracticeAttempt): number | null => {
     const idx = history.findIndex((h) => h.id === attempt.id);
     if (idx === -1) return null;
@@ -709,720 +714,753 @@ export default function SpeakingCoachPage() {
   const scoreTone = feedback ? getScoreTone(feedback.overallScore) : null;
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-7 md:py-10 space-y-7">
-      {/* Compact Studio Header */}
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 text-[11px] font-semibold tracking-wide uppercase">
-            <Sparkles className="w-3 h-3" /> Powered by Gemini 3.8 Flash
+    <div className="min-h-screen flex flex-col">
+      {/* Top Editorial Masthead */}
+      <header className="border-b border-white/[0.07]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <span
+              className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors ${
+                isRecording ? 'bg-tally animate-pulse' : 'bg-copper'
+              }`}
+            />
+            <span className="font-serif text-2xl tracking-[-0.02em] text-alabaster leading-none">
+              Articulate
+            </span>
+            <span className="hidden sm:inline-block h-3.5 w-px bg-white/[0.12]" />
+            <span className="hidden sm:inline-block font-mono text-[10px] tracking-[0.16em] uppercase text-stone-dim truncate">
+              Speaking &amp; Knowledge Studio
+            </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-indigo-300 bg-clip-text text-transparent">
-            AI Speaking &amp; Knowledge Coach
-          </h1>
-          <p className="text-slate-400 text-xs sm:text-sm max-w-2xl">
-            Pick a prompt, speak naturally, and get instant coaching on clarity, filler words, structure, and subject accuracy.
-          </p>
-        </div>
 
-        {history.length > 0 && (
-          <div className="flex items-center gap-3 self-start md:self-end bg-slate-900/70 border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs">
-            <div className="text-center">
-              <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                Reps
-              </span>
-              <span className="text-sm font-bold text-white">{history.length}</span>
-            </div>
-            <div className="w-px h-7 bg-white/[0.08]" />
-            <div className="text-center">
-              <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                Best
-              </span>
-              <span className="text-sm font-bold text-emerald-300">
-                {Math.max(...history.map((h) => h.feedback.overallScore))}
-              </span>
-            </div>
-            <div className="w-px h-7 bg-white/[0.08]" />
-            <div className="text-center">
-              <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                Latest
-              </span>
-              <span className="text-sm font-bold text-indigo-300">
-                {history[0].feedback.overallScore}
-              </span>
-            </div>
+          <div className="flex items-center gap-5 sm:gap-6 flex-shrink-0">
+            {history.length > 0 && (
+              <div className="hidden md:flex items-center gap-5 font-mono text-[11px]">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-stone-dim text-[9px] tracking-[0.14em] uppercase">Reps</span>
+                  <span className="text-alabaster font-medium">{history.length}</span>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-stone-dim text-[9px] tracking-[0.14em] uppercase">Best</span>
+                  <span className="text-[#4CC38A] font-medium">
+                    {Math.max(...history.map((h) => h.feedback.overallScore))}
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-stone-dim text-[9px] tracking-[0.14em] uppercase">Last</span>
+                  <span className="text-copper-soft font-medium">
+                    {history[0].feedback.overallScore}
+                  </span>
+                </div>
+              </div>
+            )}
+            <span className="font-mono text-[10px] tracking-[0.14em] uppercase text-stone-muted border border-white/[0.09] bg-surface-1 px-2.5 py-1 rounded-md">
+              Gemini 3.8 Flash
+            </span>
           </div>
-        )}
+        </div>
       </header>
 
-      {/* Main Two-Column Studio Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
-        {/* Left Sticky Studio Column */}
-        <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-4">
-          {/* 1. Topic Selector (Compact 2x2 Grid) */}
-          <section className="bg-slate-900/80 backdrop-blur-sm border border-white/[0.08] rounded-2xl p-4 shadow-xl shadow-black/20 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-indigo-300 font-semibold text-xs uppercase tracking-wider">
-                <BookOpen className="w-3.5 h-3.5" /> 1. Choose a Prompt
-              </div>
-              {isCustom && (
-                <button
-                  onClick={() => setCustomTopic('')}
-                  className="text-[11px] text-slate-400 hover:text-slate-200 transition flex items-center gap-1"
-                >
-                  <X className="w-3 h-3" /> Clear custom
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {PRESET_TOPICS.map((t) => {
-                const active = selectedTopicId === t.id && !isCustom;
-                return (
+      {/* Main Studio Workspace */}
+      <main className="flex-1 w-full max-w-7xl mx-auto px-5 sm:px-8 py-8 lg:py-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+          {/* LEFT RAIL: Microphone Desk (Sticky on desktop) */}
+          <aside className="lg:col-span-5 lg:sticky lg:top-8 space-y-6">
+            {/* Editorial Prompt Index — Hairline rows instead of card soup */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between px-1 pb-1">
+                <span className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-dim">
+                  [ 01 // Select Prompt ]
+                </span>
+                {isCustom && (
                   <button
-                    key={t.id}
-                    onClick={() => {
-                      setSelectedTopicId(t.id);
-                      setCustomTopic('');
-                    }}
-                    disabled={isRecording}
-                    className={`text-left p-2.5 rounded-xl border transition-all disabled:opacity-60 disabled:cursor-not-allowed ${
-                      active
-                        ? 'bg-indigo-600/20 border-indigo-400/70 text-white shadow-sm shadow-indigo-500/20'
-                        : 'bg-slate-950/60 border-white/[0.07] text-slate-300 hover:border-white/[0.16] hover:bg-slate-800/50'
-                    }`}
+                    onClick={() => setCustomTopic('')}
+                    className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.1em] text-copper hover:text-copper-soft transition"
                   >
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300 uppercase font-mono tracking-wide">
-                        {t.domain}
+                    <X className="w-3 h-3" /> Reset
+                  </button>
+                )}
+              </div>
+
+              <div className="border-t border-white/[0.08] divide-y divide-white/[0.06]">
+                {PRESET_TOPICS.map((t) => {
+                  const active = selectedTopicId === t.id && !isCustom;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => {
+                        setSelectedTopicId(t.id);
+                        setCustomTopic('');
+                      }}
+                      disabled={isRecording}
+                      className={`w-full group flex items-center gap-3.5 py-3 px-2.5 text-left transition-colors relative disabled:opacity-50 disabled:cursor-not-allowed ${
+                        active ? 'bg-surface-1/90' : 'hover:bg-white/[0.025]'
+                      }`}
+                    >
+                      <span
+                        className={`absolute left-0 top-2 bottom-2 w-[2px] rounded-full transition-opacity ${
+                          active ? 'bg-copper opacity-100' : 'opacity-0'
+                        }`}
+                      />
+                      <span
+                        className={`font-mono text-[11px] w-6 flex-shrink-0 transition-colors ${
+                          active ? 'text-copper' : 'text-stone-dim group-hover:text-stone-muted'
+                        }`}
+                      >
+                        {t.index}
                       </span>
-                      <span className="text-[10px] text-slate-400 flex items-center gap-0.5 font-mono">
-                        <Clock className="w-2.5 h-2.5" />
+                      <span
+                        className={`flex-1 text-[13px] font-medium leading-snug transition-colors ${
+                          active ? 'text-alabaster' : 'text-stone-muted group-hover:text-alabaster'
+                        }`}
+                      >
+                        {t.title}
+                      </span>
+                      <span className="font-mono text-[10px] tracking-[0.08em] text-stone-dim flex-shrink-0">
                         {t.targetSec}s
                       </span>
-                    </div>
-                    <p className="text-xs font-semibold leading-snug">{t.shortTitle}</p>
-                  </button>
-                );
-              })}
-            </div>
-
-            <input
-              type="text"
-              maxLength={MAX_TOPIC_LENGTH}
-              disabled={isRecording}
-              placeholder="Or type a custom prompt (e.g. REST vs GraphQL)..."
-              value={customTopic}
-              onChange={(e) => setCustomTopic(e.target.value)}
-              className="w-full bg-slate-950/80 border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/70 focus:border-indigo-500 disabled:opacity-60"
-            />
-          </section>
-
-          {/* 2. Audio Capture & Active Prompt Cue */}
-          <section
-            className={`bg-slate-900/80 backdrop-blur-sm border rounded-2xl p-5 shadow-xl shadow-black/20 space-y-4 transition-colors ${
-              isRecording ? 'border-rose-500/50 shadow-rose-950/30' : 'border-white/[0.08]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs pb-2.5 border-b border-white/[0.07]">
-              <span className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-indigo-300">
-                {isRecording ? (
-                  <>
-                    <Radio className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-                    <span className="text-rose-300">On Air</span>
-                  </>
-                ) : (
-                  <>
-                    <Mic className="w-3.5 h-3.5" /> 2. Audio Studio
-                  </>
-                )}
-              </span>
-              <div className="flex items-center gap-2 font-mono text-[11px]">
-                <span className="text-slate-400 hidden sm:inline">Goal ~{currentTargetSec}s</span>
-                <span
-                  className={`px-2 py-0.5 rounded-md border ${
-                    isRecording && recordDuration >= 100
-                      ? 'bg-rose-500/20 border-rose-500/40 text-rose-200'
-                      : isRecording
-                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-                      : 'bg-slate-800/80 border-white/[0.08] text-slate-300'
-                  }`}
-                >
-                  {formatTime(recordDuration)} / {formatTime(MAX_RECORD_SECONDS)}
-                </span>
-              </div>
-            </div>
-
-            {/* Always-Visible Active Prompt Cue Card */}
-            <div
-              className={`p-3.5 rounded-xl border text-left transition-all ${
-                isRecording
-                  ? 'bg-rose-950/25 border-rose-500/40 ring-1 ring-rose-500/20'
-                  : 'bg-slate-950/70 border-white/[0.08]'
-              }`}
-            >
-              <span
-                className={`text-[10px] font-bold uppercase tracking-wider block mb-1 ${
-                  isRecording ? 'text-rose-300' : 'text-indigo-400'
-                }`}
-              >
-                {isRecording ? 'Speak on this prompt' : 'Active Prompt'}
-              </span>
-              <p className="text-sm sm:text-[15px] text-white font-semibold leading-snug">
-                {currentTopicDisplay}
-              </p>
-              {currentTopicDescription && (
-                <p className="text-xs text-slate-300/90 mt-1 leading-relaxed">
-                  {currentTopicDescription}
-                </p>
-              )}
-            </div>
-
-            {/* Progress Bar while recording */}
-            {isRecording && (
-              <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    recordDuration >= 105
-                      ? 'bg-rose-500'
-                      : recordDuration >= currentTargetSec
-                      ? 'bg-amber-400'
-                      : 'bg-indigo-400'
-                  }`}
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-            )}
-
-            {/* Mic Button + Live Visualizer */}
-            <div className="flex flex-col items-center justify-center pt-2 pb-1 gap-4">
-              <div className="relative">
-                {isRecording && (
-                  <div className="absolute inset-0 rounded-full bg-rose-500/25 animate-pulse-ring pointer-events-none" />
-                )}
-                <button
-                  onClick={isRecording ? stopRecording : startRecording}
-                  disabled={analyzing}
-                  aria-label={isRecording ? 'Stop recording' : 'Start recording'}
-                  className={`relative z-10 w-20 h-20 rounded-full flex flex-col items-center justify-center transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed ${
-                    isRecording
-                      ? 'bg-rose-600 hover:bg-rose-500 text-white ring-4 ring-rose-500/30 scale-105'
-                      : 'bg-gradient-to-b from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 text-white hover:scale-105 ring-4 ring-indigo-500/20'
-                  }`}
-                >
-                  {isRecording ? (
-                    <>
-                      <Square className="w-6 h-6 fill-white" />
-                      <span className="text-[10px] mt-1 font-bold uppercase tracking-wider">Stop</span>
-                    </>
-                  ) : (
-                    <>
-                      <Mic className="w-6 h-6" />
-                      <span className="text-[10px] mt-1 font-bold uppercase tracking-wider">Record</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Live Mic Level Bars */}
-              {isRecording ? (
-                <div className="flex items-center justify-center gap-1 h-8" aria-hidden="true">
-                  {audioLevels.map((lvl, i) => (
-                    <span
-                      key={i}
-                      className="w-1 rounded-full bg-gradient-to-t from-rose-500 to-indigo-300 transition-[height] duration-75"
-                      style={{ height: `${Math.max(15, lvl)}%` }}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-400 text-center">
-                  {limitReached && audioUrl
-                    ? 'Reached the 2-minute limit. Review or analyze below.'
-                    : audioUrl
-                    ? 'Take captured! Preview your audio or get AI feedback.'
-                    : `Tap Record and aim for ~${currentTargetSec} seconds.`}
-                </p>
-              )}
-            </div>
-
-            {/* Custom Duration-Aware Audio Player (fixes Chromium 0:00 bug) */}
-            {audioUrl && !isRecording && (
-              <div className="space-y-3 pt-3 border-t border-white/[0.08]">
-                <audio
-                  ref={audioElRef}
-                  src={audioUrl}
-                  preload="metadata"
-                  onPlay={() => setIsPlaying(true)}
-                  onPause={() => setIsPlaying(false)}
-                  onEnded={() => {
-                    setIsPlaying(false);
-                    setCurrentTime(0);
-                  }}
-                  onTimeUpdate={(e) => {
-                    setCurrentTime(e.currentTarget.currentTime);
-                  }}
-                  onLoadedMetadata={(e) => {
-                    const dur = e.currentTarget.duration;
-                    if (Number.isFinite(dur) && dur > 0) {
-                      setPlaybackDuration(dur);
-                    }
-                    e.currentTarget.playbackRate = PLAYBACK_RATES[playbackRateIdx];
-                  }}
-                  onDurationChange={(e) => {
-                    const dur = e.currentTarget.duration;
-                    if (Number.isFinite(dur) && dur > 0) {
-                      setPlaybackDuration(dur);
-                    }
-                  }}
-                />
-
-                <div className="bg-slate-950/80 border border-white/[0.08] rounded-xl px-3 py-2.5 flex items-center gap-3">
-                  <button
-                    onClick={togglePlay}
-                    aria-label={isPlaying ? 'Pause recording' : 'Play recording'}
-                    className="w-8 h-8 flex-shrink-0 rounded-full bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 flex items-center justify-center transition"
-                  >
-                    {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-                  </button>
-
-                  <div className="flex-1 min-w-0 flex items-center gap-2">
-                    <span className="text-[11px] font-mono text-slate-300 w-9 text-right flex-shrink-0">
-                      {formatTime(currentTime)}
-                    </span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(1, effectiveDuration)}
-                      step={0.1}
-                      value={Math.min(currentTime, Math.max(1, effectiveDuration))}
-                      onChange={handleSeek}
-                      aria-label="Seek audio"
-                      className="studio-slider flex-1 w-full"
-                      style={{
-                        background: `linear-gradient(to right, #818cf8 0%, #818cf8 ${seekPct}%, rgba(148,163,184,0.22) ${seekPct}%, rgba(148,163,184,0.22) 100%)`,
-                      }}
-                    />
-                    <span className="text-[11px] font-mono text-slate-400 w-9 flex-shrink-0">
-                      {formatTime(effectiveDuration)}
-                    </span>
-                  </div>
-
-                  <button
-                    onClick={cyclePlaybackRate}
-                    title="Change playback speed"
-                    className="text-[10px] font-mono font-bold px-1.5 py-1 rounded bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 transition flex-shrink-0"
-                  >
-                    {PLAYBACK_RATES[playbackRateIdx]}x
-                  </button>
-
-                  <button
-                    onClick={discardRecording}
-                    disabled={analyzing}
-                    title="Discard take"
-                    aria-label="Discard recording"
-                    className="text-slate-400 hover:text-rose-300 transition disabled:opacity-40 flex-shrink-0"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <button
-                  onClick={handleAnalyze}
-                  disabled={analyzing}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white text-sm rounded-xl font-semibold shadow-lg shadow-indigo-600/25 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {analyzing ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" /> Analyzing with Gemini...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4" /> Get Instant Coaching Feedback
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-
-            {errorMsg && (
-              <div className="p-3 text-xs bg-rose-950/60 border border-rose-500/40 text-rose-200 rounded-xl flex items-start gap-2 text-left">
-                <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400 mt-0.5" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* Right Results & History Column */}
-        <div ref={feedbackTopRef} className="lg:col-span-7 space-y-5 scroll-mt-6">
-          {!feedback && !analyzing && (
-            <div className="border border-dashed border-white/[0.12] rounded-2xl flex flex-col items-center justify-center text-center p-8 sm:p-12 bg-slate-900/35 min-h-[380px]">
-              <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center mb-4 text-indigo-300">
-                <Brain className="w-7 h-7" />
-              </div>
-              <h3 className="text-lg font-semibold text-slate-200">Ready for your next rep</h3>
-              <p className="text-sm text-slate-400 mt-1.5 max-w-md">
-                Record a short explanation on the left to receive a detailed breakdown of your delivery, fillers, structure, and accuracy.
-              </p>
-              <div className="grid grid-cols-3 gap-3 mt-7 w-full max-w-md text-left">
-                {[
-                  { step: '01', title: 'Pick prompt', sub: 'Preset or custom' },
-                  { step: '02', title: 'Speak clearly', sub: 'Aim for 30–60s' },
-                  { step: '03', title: 'Review & retry', sub: 'Track your score' },
-                ].map((item) => (
-                  <div
-                    key={item.step}
-                    className="bg-slate-950/60 border border-white/[0.07] rounded-xl p-3"
-                  >
-                    <span className="text-[10px] font-mono font-bold text-indigo-400">
-                      {item.step}
-                    </span>
-                    <p className="text-xs font-semibold text-slate-200 mt-0.5">{item.title}</p>
-                    <p className="text-[11px] text-slate-500">{item.sub}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {analyzing && (
-            <div className="min-h-[380px] border border-white/[0.08] rounded-2xl flex flex-col items-center justify-center text-center p-8 bg-slate-900/50 space-y-4">
-              <div className="relative">
-                <div className="w-16 h-16 rounded-full border-4 border-indigo-500/20 border-t-indigo-400 animate-spin" />
-                <Sparkles className="w-6 h-6 text-indigo-300 absolute inset-0 m-auto animate-pulse" />
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-slate-100">Evaluating your delivery…</h3>
-                <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-                  Checking vocal clarity, filler counts, structure, and factual accuracy against your prompt.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {feedback && !analyzing && scoreTone && (
-            <div className="space-y-4 animate-fadeIn">
-              {/* Overall Performance Banner with SVG Score Ring */}
-              <div className="bg-gradient-to-br from-slate-900 via-slate-900/95 to-indigo-950/60 border border-white/[0.1] rounded-2xl p-5 sm:p-6 shadow-xl shadow-black/20 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-                <div className="flex items-center gap-4">
-                  <ScoreRing score={feedback.overallScore} />
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
-                        Overall Performance
-                      </span>
-                      {activeDelta !== null && (
-                        <span
-                          className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                            activeDelta > 0
-                              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                              : activeDelta < 0
-                              ? 'bg-rose-500/15 border-rose-500/30 text-rose-300'
-                              : 'bg-slate-700/40 border-white/10 text-slate-300'
-                          }`}
-                        >
-                          {activeDelta > 0 ? (
-                            <TrendingUp className="w-3 h-3" />
-                          ) : activeDelta < 0 ? (
-                            <TrendingDown className="w-3 h-3" />
-                          ) : null}
-                          {activeDelta > 0 ? `+${activeDelta}` : activeDelta} vs previous
-                        </span>
-                      )}
-                    </div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-white leading-tight">
-                      {scoreTone.label}
-                    </h2>
-                    {activeAttemptTopic && (
-                      <p className="text-[11px] text-slate-400">
-                        Prompt: <span className="text-slate-300">{activeAttemptTopic}</span>
-                      </p>
-                    )}
-                    {feedback.summary && (
-                      <p className="text-xs text-slate-300/90 leading-relaxed max-w-lg pt-0.5">
-                        {feedback.summary}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <button
-                  onClick={startRecording}
-                  disabled={isRecording}
-                  className="self-start sm:self-center flex-shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-slate-100 transition disabled:opacity-50"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> Record Again
-                </button>
-              </div>
-
-              {/* 4 Metric Cards with Progress Bars */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  {
-                    label: 'Clarity',
-                    value: `${feedback.clarityScore}%`,
-                    pct: feedback.clarityScore,
-                    icon: Volume2,
-                    iconColor: 'text-sky-400',
-                    barColor: getScoreTone(feedback.clarityScore).bar,
-                  },
-                  {
-                    label: 'Fillers',
-                    value: `${feedback.fillerWordsCount}`,
-                    pct: Math.max(0, 100 - feedback.fillerWordsCount * 15),
-                    icon: AlertCircle,
-                    iconColor: 'text-amber-400',
-                    barColor:
-                      feedback.fillerWordsCount === 0
-                        ? 'bg-emerald-400'
-                        : feedback.fillerWordsCount <= 3
-                        ? 'bg-amber-400'
-                        : 'bg-rose-400',
-                  },
-                  {
-                    label: 'Structure',
-                    value: `${feedback.structureScore}%`,
-                    pct: feedback.structureScore,
-                    icon: Award,
-                    iconColor: 'text-violet-400',
-                    barColor: getScoreTone(feedback.structureScore).bar,
-                  },
-                  {
-                    label: 'Accuracy',
-                    value: `${feedback.knowledgeScore}%`,
-                    pct: feedback.knowledgeScore,
-                    icon: Brain,
-                    iconColor: 'text-emerald-400',
-                    barColor: getScoreTone(feedback.knowledgeScore).bar,
-                  },
-                ].map((metric) => {
-                  const Icon = metric.icon;
-                  return (
-                    <div
-                      key={metric.label}
-                      className="bg-slate-900/80 border border-white/[0.08] p-3.5 rounded-xl space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-slate-400 uppercase font-semibold tracking-wide">
-                          {metric.label}
-                        </span>
-                        <Icon className={`w-3.5 h-3.5 ${metric.iconColor}`} />
-                      </div>
-                      <span className="text-2xl font-bold text-slate-100 block leading-none">
-                        {metric.value}
-                      </span>
-                      <div className="w-full h-1 rounded-full bg-white/[0.07] overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${metric.barColor} transition-all duration-500`}
-                          style={{ width: `${Math.max(4, Math.min(100, metric.pct))}%` }}
-                        />
-                      </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
 
-              {/* Filler Words */}
-              <div className="bg-slate-900/80 border border-white/[0.08] rounded-xl p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                    Fillers &amp; Hesitations
+              {/* Minimal Underline Custom Prompt Input */}
+              <div className="pt-2 px-1">
+                <input
+                  type="text"
+                  maxLength={MAX_TOPIC_LENGTH}
+                  disabled={isRecording}
+                  placeholder="Or write a custom prompt — e.g. REST vs GraphQL…"
+                  value={customTopic}
+                  onChange={(e) => setCustomTopic(e.target.value)}
+                  className="w-full bg-transparent border-b border-white/[0.12] focus:border-copper py-2 text-[13px] text-alabaster placeholder-stone-dim focus:outline-none transition-colors disabled:opacity-50"
+                />
+              </div>
+            </section>
+
+            {/* Acoustic Recorder Deck */}
+            <section
+              className={`rounded-2xl bg-surface-1 border transition-colors duration-300 overflow-hidden ${
+                isRecording
+                  ? 'border-tally/50 shadow-[0_0_60px_-20px_rgba(229,72,77,0.35)]'
+                  : 'border-white/[0.08]'
+              }`}
+            >
+              {/* Deck Telemetry Strip */}
+              <div className="flex items-center justify-between px-5 py-3 border-b border-white/[0.06] bg-surface-2/50">
+                <span className="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.16em] uppercase">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isRecording ? 'bg-tally animate-pulse' : 'bg-stone-dim'
+                    }`}
+                  />
+                  <span className={isRecording ? 'text-tally' : 'text-stone-muted'}>
+                    {isRecording ? 'On Air · Recording' : 'Standby · Mic Deck'}
                   </span>
-                  <span className="text-[11px] text-slate-400 font-mono">
-                    Total: {feedback.fillerWordsCount}
+                </span>
+                <span className="font-mono text-xs tabular-nums">
+                  <span className={isRecording ? 'text-alabaster' : 'text-stone-muted'}>
+                    {formatTime(recordDuration)}
                   </span>
-                </div>
-                {feedback.fillerWordsDetected?.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {feedback.fillerWordsDetected.map((word, i) => (
-                      <span
-                        key={i}
-                        className="text-xs font-medium px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200"
-                      >
-                        &ldquo;{word}&rdquo;
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-emerald-300 flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" /> No notable filler words detected — clean delivery!
-                  </p>
-                )}
+                  <span className="text-stone-dim"> / {formatTime(MAX_RECORD_SECONDS)}</span>
+                </span>
               </div>
 
-              {/* Strengths & Areas to Polish */}
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="bg-slate-900/80 border border-white/[0.08] rounded-xl p-4">
-                  <h4 className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" /> Core Strengths
-                  </h4>
-                  <ul className="space-y-2 text-xs text-slate-300 leading-relaxed">
-                    {feedback.strengths?.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <ChevronRight className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="bg-slate-900/80 border border-white/[0.08] rounded-xl p-4">
-                  <h4 className="text-[11px] font-bold text-rose-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-rose-400" /> Areas to Polish
-                  </h4>
-                  <ul className="space-y-2 text-xs text-slate-300 leading-relaxed">
-                    {feedback.improvements?.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <ChevronRight className="w-3.5 h-3.5 text-rose-400 flex-shrink-0 mt-0.5" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+              {/* Elapsed Recording Hairline */}
+              <div className="w-full h-[2px] bg-white/[0.04]">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    !isRecording
+                      ? 'w-0 bg-copper'
+                      : recordDuration >= 105
+                      ? 'bg-tally'
+                      : recordDuration >= currentTargetSec
+                      ? 'bg-copper'
+                      : 'bg-alabaster'
+                  }`}
+                  style={{ width: isRecording ? `${progressPct}%` : '0%' }}
+                />
               </div>
 
-              {/* Example Opening */}
-              {feedback.exampleOpening && (
-                <div className="bg-indigo-950/35 border border-indigo-500/25 rounded-xl p-4 space-y-1.5">
-                  <h4 className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
-                    <Lightbulb className="w-3.5 h-3.5" /> How to Open Next Time
-                  </h4>
-                  <p className="text-xs sm:text-[13px] text-indigo-100/95 leading-relaxed italic">
-                    &ldquo;{feedback.exampleOpening}&rdquo;
+              <div className="p-5 sm:p-6 space-y-6">
+                {/* Cue Sheet — Big Editorial Serif Prompt */}
+                <div
+                  className={`rounded-xl p-4 border transition-colors ${
+                    isRecording
+                      ? 'bg-tally/[0.06] border-tally/25'
+                      : 'bg-surface-2/60 border-white/[0.06]'
+                  }`}
+                >
+                  <span
+                    className={`block font-mono text-[9px] tracking-[0.18em] uppercase mb-1.5 ${
+                      isRecording ? 'text-tally' : 'text-copper'
+                    }`}
+                  >
+                    {isRecording ? 'Active Cue — Speak Now' : `Cue Sheet · Target ${currentTargetSec}s`}
+                  </span>
+                  <p className="font-serif text-[22px] sm:text-2xl text-alabaster leading-[1.15] tracking-[-0.01em]">
+                    {currentTopicDisplay}
                   </p>
+                  {currentTopicDescription && (
+                    <p className="text-xs text-stone-muted mt-2 leading-relaxed">
+                      {currentTopicDescription}
+                    </p>
+                  )}
                 </div>
-              )}
 
-              {/* Actionable Next Steps */}
-              {feedback.actionableTips?.length > 0 && (
-                <div className="bg-slate-900/80 border border-white/[0.08] rounded-xl p-4 space-y-2.5">
-                  <h4 className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" /> Actionable Next Steps
-                  </h4>
-                  <div className="space-y-2">
-                    {feedback.actionableTips.map((tip, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-start gap-2.5 text-xs text-slate-200 bg-slate-950/65 p-3 rounded-lg border border-white/[0.06] leading-relaxed"
-                      >
-                        <span className="w-5 h-5 flex-shrink-0 rounded-full bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 text-[10px] font-bold flex items-center justify-center mt-0.5">
-                          {idx + 1}
-                        </span>
-                        <span>{tip}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Speech Transcript */}
-              {feedback.transcript && (
-                <div className="bg-slate-900/60 border border-white/[0.08] rounded-xl p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 font-bold text-slate-300 text-[11px] uppercase tracking-wider">
-                      <MessageSquare className="w-3.5 h-3.5 text-indigo-400" /> Speech Transcript
-                    </span>
+                {/* Tactile Studio Mic Centerpiece + Symmetrical VU Meter */}
+                <div className="flex flex-col items-center justify-center gap-5 py-1">
+                  <div className="relative flex items-center justify-center">
+                    <div
+                      className={`absolute w-28 h-28 rounded-full border transition-colors ${
+                        isRecording
+                          ? 'border-tally/35 animate-pulse-ring'
+                          : 'border-white/[0.06]'
+                      }`}
+                    />
                     <button
-                      onClick={handleCopyTranscript}
-                      className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 transition"
+                      onClick={isRecording ? stopRecording : startRecording}
+                      disabled={analyzing}
+                      aria-label={isRecording ? 'Stop recording' : 'Start recording'}
+                      className={`relative z-10 w-20 h-20 rounded-full flex items-center justify-center transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed ${
+                        isRecording
+                          ? 'bg-tally hover:bg-[#d63e43] text-white scale-105 shadow-[0_0_28px_rgba(229,72,77,0.45)]'
+                          : 'bg-alabaster hover:bg-white text-obsidian hover:scale-105 shadow-[0_8px_30px_rgba(0,0,0,0.45)]'
+                      }`}
                     >
-                      {copiedTranscript ? (
+                      {isRecording ? (
+                        <Square className="w-6 h-6 fill-white" />
+                      ) : (
+                        <Mic className="w-6 h-6" strokeWidth={1.85} />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Symmetrical Live VU Meter */}
+                  <div className="w-full flex flex-col items-center gap-2">
+                    <div
+                      className="flex items-center justify-center gap-[3px] h-7 w-full max-w-[260px]"
+                      aria-hidden="true"
+                    >
+                      {audioLevels.map((lvl, i) => (
+                        <span
+                          key={i}
+                          className={`w-[3px] rounded-full transition-[height,background-color] duration-75 ${
+                            isRecording
+                              ? lvl > 65
+                                ? 'bg-tally'
+                                : 'bg-copper'
+                              : 'bg-white/[0.12]'
+                          }`}
+                          style={{
+                            height: isRecording ? `${Math.max(14, lvl)}%` : '14%',
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <span className="font-mono text-[10px] tracking-[0.12em] uppercase text-stone-dim">
+                      {isRecording
+                        ? 'Tap square to finish take'
+                        : limitReached && audioUrl
+                        ? '2-minute cap reached — review take'
+                        : audioUrl
+                        ? 'Take captured — ready to analyze'
+                        : 'Tap mic to start speaking'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Custom Tape Deck Playback + Analyze CTA */}
+                {audioUrl && !isRecording && (
+                  <div className="space-y-3 pt-4 border-t border-white/[0.06] animate-reveal">
+                    <audio
+                      ref={audioElRef}
+                      src={audioUrl}
+                      preload="metadata"
+                      onPlay={() => setIsPlaying(true)}
+                      onPause={() => setIsPlaying(false)}
+                      onEnded={() => {
+                        setIsPlaying(false);
+                        setCurrentTime(0);
+                      }}
+                      onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                      onLoadedMetadata={(e) => {
+                        const dur = e.currentTarget.duration;
+                        if (Number.isFinite(dur) && dur > 0) setPlaybackDuration(dur);
+                        e.currentTarget.playbackRate = PLAYBACK_RATES[playbackRateIdx];
+                      }}
+                      onDurationChange={(e) => {
+                        const dur = e.currentTarget.duration;
+                        if (Number.isFinite(dur) && dur > 0) setPlaybackDuration(dur);
+                      }}
+                    />
+
+                    <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-surface-2 border border-white/[0.07]">
+                      <button
+                        onClick={togglePlay}
+                        aria-label={isPlaying ? 'Pause recording' : 'Play recording'}
+                        className="w-7 h-7 flex-shrink-0 rounded-full bg-alabaster text-obsidian hover:bg-white flex items-center justify-center transition"
+                      >
+                        {isPlaying ? (
+                          <Pause className="w-3 h-3 fill-obsidian" />
+                        ) : (
+                          <Play className="w-3 h-3 fill-obsidian ml-0.5" />
+                        )}
+                      </button>
+
+                      <span className="font-mono text-[11px] tabular-nums text-alabaster w-10 flex-shrink-0">
+                        {formatTime(currentTime)}
+                      </span>
+
+                      <input
+                        type="range"
+                        min={0}
+                        max={Math.max(1, effectiveDuration)}
+                        step={0.1}
+                        value={Math.min(currentTime, Math.max(1, effectiveDuration))}
+                        onChange={handleSeek}
+                        aria-label="Seek recording"
+                        className="studio-slider flex-1 w-full"
+                        style={{
+                          background: `linear-gradient(to right, #E59A4B 0%, #E59A4B ${seekPct}%, rgba(244,241,234,0.14) ${seekPct}%, rgba(244,241,234,0.14) 100%)`,
+                        }}
+                      />
+
+                      <span className="font-mono text-[11px] tabular-nums text-stone-dim w-10 text-right flex-shrink-0">
+                        {formatTime(effectiveDuration)}
+                      </span>
+
+                      <button
+                        onClick={cyclePlaybackRate}
+                        title="Playback speed"
+                        className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-stone-muted hover:text-alabaster transition flex-shrink-0"
+                      >
+                        {PLAYBACK_RATES[playbackRateIdx]}×
+                      </button>
+
+                      <button
+                        onClick={discardRecording}
+                        disabled={analyzing}
+                        title="Discard take"
+                        aria-label="Discard recording"
+                        className="text-stone-dim hover:text-tally transition disabled:opacity-40 flex-shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <button
+                      onClick={handleAnalyze}
+                      disabled={analyzing}
+                      className="w-full h-11 rounded-xl bg-alabaster hover:bg-white text-obsidian font-medium text-sm flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed group"
+                    >
+                      {analyzing ? (
                         <>
-                          <Check className="w-3 h-3 text-emerald-400" />
-                          <span className="text-emerald-300">Copied</span>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          <span>Analyzing delivery…</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3 h-3" /> Copy
+                          <span>Analyze Delivery</span>
+                          <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
                         </>
                       )}
                     </button>
                   </div>
-                  <p className="text-xs italic text-slate-300 leading-relaxed">
-                    &ldquo;{feedback.transcript}&rdquo;
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
+                )}
 
-          {/* Recent Attempts History (localStorage) */}
-          {history.length > 0 && (
-            <section className="bg-slate-900/60 border border-white/[0.08] rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[11px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <History className="w-3.5 h-3.5 text-indigo-400" /> Recent Attempts
-                  <span className="text-[10px] font-normal text-slate-500 lowercase">
-                    (saved in browser)
-                  </span>
-                </h3>
-                <button
-                  onClick={clearHistory}
-                  className="text-[11px] text-slate-500 hover:text-rose-300 transition"
-                >
-                  Clear all
-                </button>
-              </div>
-
-              <div className="divide-y divide-white/[0.06]">
-                {history.slice(0, 6).map((attempt) => {
-                  const tone = getScoreTone(attempt.feedback.overallScore);
-                  const delta = getDeltaForAttempt(attempt);
-                  const isActive = attempt.id === activeAttemptId;
-                  return (
-                    <div
-                      key={attempt.id}
-                      className={`py-2.5 first:pt-1 last:pb-0 flex items-center gap-3 rounded-lg transition ${
-                        isActive ? 'bg-indigo-500/10 px-2 -mx-2' : ''
-                      }`}
-                    >
-                      <button
-                        onClick={() => loadAttempt(attempt)}
-                        className="flex-1 min-w-0 flex items-center gap-3 text-left group"
-                      >
-                        <span
-                          className={`w-10 h-9 flex-shrink-0 rounded-lg border text-sm font-bold flex items-center justify-center ${tone.badgeBg}`}
-                        >
-                          {attempt.feedback.overallScore}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-slate-200 truncate group-hover:text-white transition">
-                            {attempt.topic}
-                          </p>
-                          <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
-                            <span>{formatTime(attempt.durationSec)}</span>
-                            <span>•</span>
-                            <span>{attempt.feedback.fillerWordsCount} fillers</span>
-                            <span>•</span>
-                            <span>{formatRelativeDate(attempt.createdAt)}</span>
-                          </div>
-                        </div>
-                        {delta !== null && delta !== 0 && (
-                          <span
-                            className={`text-[11px] font-mono font-semibold flex-shrink-0 ${
-                              delta > 0 ? 'text-emerald-400' : 'text-rose-400'
-                            }`}
-                          >
-                            {delta > 0 ? `+${delta}` : delta}
-                          </span>
-                        )}
-                      </button>
-                      <button
-                        onClick={() => deleteAttempt(attempt.id)}
-                        title="Remove attempt"
-                        aria-label="Remove attempt"
-                        className="text-slate-600 hover:text-rose-300 transition p-1 flex-shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
+                {errorMsg && (
+                  <div className="p-3 text-xs rounded-xl bg-tally/10 border border-tally/30 text-[#F5A8A8] flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0 text-tally mt-0.5" />
+                    <span className="leading-relaxed">{errorMsg}</span>
+                  </div>
+                )}
               </div>
             </section>
-          )}
+          </aside>
+
+          {/* RIGHT STAGE: Editorial Critique Sheet */}
+          <section ref={critiqueStageRef} className="lg:col-span-7 space-y-8 scroll-mt-8">
+            {/* Empty State — Calm Editorial Canvas */}
+            {!feedback && !analyzing && (
+              <div className="rounded-2xl border border-white/[0.08] bg-surface-1/50 p-8 sm:p-12 lg:min-h-[520px] flex flex-col justify-between">
+                <div className="space-y-4 max-w-lg">
+                  <span className="font-mono text-[10px] tracking-[0.18em] uppercase text-copper">
+                    [ 02 // Critique Sheet ]
+                  </span>
+                  <h1 className="font-serif text-4xl sm:text-5xl lg:text-[54px] text-alabaster leading-[1.03] tracking-[-0.025em]">
+                    Step up to the mic,{' '}
+                    <span className="italic text-stone-muted">think out loud.</span>
+                  </h1>
+                  <p className="text-sm text-stone-muted leading-relaxed pt-1">
+                    Speak naturally for 30–60 seconds on any prompt. You&apos;ll get an honest, executive-grade breakdown of clarity, filler habits, narrative structure, and factual accuracy.
+                  </p>
+                </div>
+
+                <div className="mt-12 pt-6 border-t border-white/[0.08] grid grid-cols-1 sm:grid-cols-3 gap-6">
+                  {[
+                    {
+                      num: '01',
+                      title: 'Choose a cue',
+                      desc: 'Pick a preset prompt or enter your own topic.',
+                    },
+                    {
+                      num: '02',
+                      title: 'Record your take',
+                      desc: 'Live levels confirm your mic. Up to 2 minutes.',
+                    },
+                    {
+                      num: '03',
+                      title: 'Sharpen & repeat',
+                      desc: 'Compare scores across reps in your session log.',
+                    },
+                  ].map((step) => (
+                    <div key={step.num} className="space-y-1.5">
+                      <span className="font-mono text-[10px] tracking-[0.16em] text-copper">
+                        {step.num}
+                      </span>
+                      <p className="text-sm font-medium text-alabaster">{step.title}</p>
+                      <p className="text-xs text-stone-dim leading-relaxed">{step.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Analyzing State — Acoustic Pulse */}
+            {analyzing && (
+              <div className="rounded-2xl border border-white/[0.08] bg-surface-1/60 p-10 lg:min-h-[520px] flex flex-col items-center justify-center text-center gap-6">
+                <div className="flex items-center gap-1.5 h-10" aria-hidden="true">
+                  {[0, 0.14, 0.28, 0.42, 0.28, 0.14, 0].map((delay, idx) => (
+                    <span
+                      key={idx}
+                      className="w-1 h-full rounded-full bg-copper animate-eq-wave"
+                      style={{ animationDelay: `${delay}s` }}
+                    />
+                  ))}
+                </div>
+                <div className="space-y-2">
+                  <h2 className="font-serif italic text-3xl text-alabaster">
+                    Listening carefully…
+                  </h2>
+                  <p className="text-xs text-stone-muted max-w-xs mx-auto leading-relaxed">
+                    Scoring clarity, counting true fillers, checking structure, and verifying facts against your prompt.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Active Critique Report — Magazine Layout */}
+            {feedback && !analyzing && scoreTone && (
+              <article className="space-y-7 animate-reveal">
+                {/* Verdict Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-7 border-b border-white/[0.08]">
+                  <div className="flex items-center gap-5">
+                    <ScoreArc score={feedback.overallScore} />
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="font-mono text-[10px] tracking-[0.16em] uppercase text-stone-dim">
+                          Assessment
+                        </span>
+                        {activeDelta !== null && (
+                          <span
+                            className={`inline-flex items-center gap-1 font-mono text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                              activeDelta > 0
+                                ? 'border-[#4CC38A]/30 bg-[#4CC38A]/10 text-[#4CC38A]'
+                                : activeDelta < 0
+                                ? 'border-[#E56868]/30 bg-[#E56868]/10 text-[#E56868]'
+                                : 'border-white/10 bg-white/[0.05] text-stone-muted'
+                            }`}
+                          >
+                            {activeDelta > 0 ? (
+                              <TrendingUp className="w-3 h-3" />
+                            ) : activeDelta < 0 ? (
+                              <TrendingDown className="w-3 h-3" />
+                            ) : null}
+                            {activeDelta > 0 ? `+${activeDelta}` : activeDelta} vs last
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="font-serif italic text-3xl sm:text-4xl text-alabaster leading-none tracking-[-0.02em]">
+                        {scoreTone.label}
+                      </h2>
+                      {activeAttemptTopic && (
+                        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-stone-dim pt-1">
+                          {activeAttemptTopic}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={startRecording}
+                    disabled={isRecording}
+                    className="self-start sm:self-center flex-shrink-0 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] px-3.5 py-2 rounded-lg border border-white/[0.12] hover:border-copper/60 text-alabaster hover:text-copper-soft bg-surface-1 transition disabled:opacity-40"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> New Take
+                  </button>
+                </div>
+
+                {/* Executive Summary */}
+                {feedback.summary && (
+                  <p className="text-[15px] text-alabaster/90 leading-relaxed max-w-2xl">
+                    {feedback.summary}
+                  </p>
+                )}
+
+                {/* Unified 4-Column Hairline Telemetry Strip */}
+                <div className="rounded-xl border border-white/[0.08] bg-surface-1 grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07] overflow-hidden">
+                  {[
+                    {
+                      label: 'Clarity',
+                      display: `${feedback.clarityScore}`,
+                      suffix: '%',
+                      pct: feedback.clarityScore,
+                      color: getScoreTone(feedback.clarityScore).bar,
+                    },
+                    {
+                      label: 'Fillers',
+                      display: `${feedback.fillerWordsCount}`,
+                      suffix: '',
+                      pct: Math.max(0, 100 - feedback.fillerWordsCount * 14),
+                      color:
+                        feedback.fillerWordsCount === 0
+                          ? '#4CC38A'
+                          : feedback.fillerWordsCount <= 3
+                          ? '#F0A854'
+                          : '#E56868',
+                    },
+                    {
+                      label: 'Structure',
+                      display: `${feedback.structureScore}`,
+                      suffix: '%',
+                      pct: feedback.structureScore,
+                      color: getScoreTone(feedback.structureScore).bar,
+                    },
+                    {
+                      label: 'Accuracy',
+                      display: `${feedback.knowledgeScore}`,
+                      suffix: '%',
+                      pct: feedback.knowledgeScore,
+                      color: getScoreTone(feedback.knowledgeScore).bar,
+                    },
+                  ].map((m) => (
+                    <div key={m.label} className="p-4 sm:p-5 space-y-2.5">
+                      <span className="block font-mono text-[10px] tracking-[0.16em] uppercase text-stone-dim">
+                        {m.label}
+                      </span>
+                      <div className="font-mono text-2xl sm:text-[28px] font-medium text-alabaster tracking-tight leading-none">
+                        {m.display}
+                        {m.suffix && (
+                          <span className="text-sm text-stone-dim font-normal ml-0.5">
+                            {m.suffix}
+                          </span>
+                        )}
+                      </div>
+                      <div className="w-full h-[2px] bg-white/[0.07] rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-700"
+                          style={{
+                            width: `${Math.max(5, Math.min(100, m.pct))}%`,
+                            backgroundColor: m.color,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Fillers Band */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 py-4 border-y border-white/[0.07]">
+                  <span className="font-mono text-[10px] tracking-[0.16em] uppercase text-stone-dim sm:w-36 flex-shrink-0">
+                    Filler Habits ({feedback.fillerWordsCount})
+                  </span>
+                  {feedback.fillerWordsDetected?.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {feedback.fillerWordsDetected.map((word, i) => (
+                        <span
+                          key={i}
+                          className="font-mono text-xs px-2.5 py-1 rounded-md border border-copper/25 bg-copper/[0.08] text-copper-soft"
+                        >
+                          &ldquo;{word}&rdquo;
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#4CC38A]">
+                      <Check className="w-3.5 h-3.5" /> Clean delivery — no notable filler habits.
+                    </span>
+                  )}
+                </div>
+
+                {/* Strengths vs Improvements — Open Two-Column Editorial Grid */}
+                <div className="grid sm:grid-cols-2 gap-8">
+                  <div className="space-y-3">
+                    <h3 className="font-mono text-[10px] tracking-[0.18em] uppercase text-[#4CC38A] flex items-center gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#4CC38A]" />
+                      What Worked
+                    </h3>
+                    <ul className="space-y-2.5 text-[13px] text-alabaster/85 leading-relaxed">
+                      {feedback.strengths?.map((item, idx) => (
+                        <li key={idx} className="pl-3.5 relative">
+                          <span className="absolute left-0 top-2 w-1 h-1 rounded-full bg-[#4CC38A]/60" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="space-y-3 sm:border-l sm:border-white/[0.07] sm:pl-8">
+                    <h3 className="font-mono text-[10px] tracking-[0.18em] uppercase text-[#E56868] flex items-center gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E56868]" />
+                      To Sharpen
+                    </h3>
+                    <ul className="space-y-2.5 text-[13px] text-alabaster/85 leading-relaxed">
+                      {feedback.improvements?.map((item, idx) => (
+                        <li key={idx} className="pl-3.5 relative">
+                          <span className="absolute left-0 top-2 w-1 h-1 rounded-full bg-[#E56868]/60" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                {/* Director's Cue — Italic Serif Blockquote */}
+                {feedback.exampleOpening && (
+                  <blockquote className="border-l-2 border-copper pl-5 py-1 space-y-2">
+                    <span className="block font-mono text-[10px] tracking-[0.18em] uppercase text-copper">
+                      Suggested Opening Line
+                    </span>
+                    <p className="font-serif italic text-xl sm:text-[23px] text-alabaster leading-snug tracking-[-0.01em]">
+                      &ldquo;{feedback.exampleOpening}&rdquo;
+                    </p>
+                  </blockquote>
+                )}
+
+                {/* Actionable Next Steps — Numbered Editorial List */}
+                {feedback.actionableTips?.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <h3 className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-dim">
+                      Next Rep Drills
+                    </h3>
+                    <div className="border-t border-white/[0.08] divide-y divide-white/[0.06]">
+                      {feedback.actionableTips.map((tip, idx) => (
+                        <div key={idx} className="flex items-start gap-4 py-3.5">
+                          <span className="font-mono text-[11px] text-copper pt-0.5 flex-shrink-0">
+                            0{idx + 1}
+                          </span>
+                          <p className="text-[13px] text-alabaster/90 leading-relaxed">{tip}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Archival Transcript */}
+                {feedback.transcript && (
+                  <div className="rounded-xl border border-white/[0.07] bg-surface-1/70 p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-dim">
+                        Transcript
+                      </span>
+                      <button
+                        onClick={handleCopyTranscript}
+                        className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-stone-muted hover:text-alabaster transition"
+                      >
+                        {copiedTranscript ? (
+                          <>
+                            <Check className="w-3 h-3 text-[#4CC38A]" />
+                            <span className="text-[#4CC38A]">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" /> Copy
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-[13px] text-stone-muted leading-relaxed">
+                      &ldquo;{feedback.transcript}&rdquo;
+                    </p>
+                  </div>
+                )}
+              </article>
+            )}
+
+            {/* Session Log (Recent Attempts in localStorage) */}
+            {history.length > 0 && (
+              <section className="pt-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-dim">
+                    [ Session Log · {history.length} ]
+                  </span>
+                  <button
+                    onClick={clearHistory}
+                    className="font-mono text-[10px] tracking-[0.12em] uppercase text-stone-dim hover:text-tally transition"
+                  >
+                    Clear
+                  </button>
+                </div>
+
+                <div className="border-t border-white/[0.08] divide-y divide-white/[0.06]">
+                  {history.slice(0, 6).map((attempt) => {
+                    const tone = getScoreTone(attempt.feedback.overallScore);
+                    const delta = getDeltaForAttempt(attempt);
+                    const isActive = attempt.id === activeAttemptId;
+                    return (
+                      <div
+                        key={attempt.id}
+                        className={`flex items-center gap-3 py-2.5 px-2 -mx-2 rounded-lg transition-colors ${
+                          isActive ? 'bg-surface-1' : 'hover:bg-white/[0.02]'
+                        }`}
+                      >
+                        <button
+                          onClick={() => loadAttempt(attempt)}
+                          className="flex-1 min-w-0 flex items-center gap-3.5 text-left group"
+                        >
+                          <span
+                            className={`font-mono text-xs font-medium w-9 h-7 rounded border flex items-center justify-center flex-shrink-0 ${tone.chip}`}
+                          >
+                            {attempt.feedback.overallScore}
+                          </span>
+                          <span className="text-[13px] font-medium text-alabaster/90 truncate flex-1 group-hover:text-alabaster transition">
+                            {attempt.topic}
+                          </span>
+                          <span className="hidden sm:inline font-mono text-[10px] text-stone-dim flex-shrink-0">
+                            {formatTime(attempt.durationSec)} · {attempt.feedback.fillerWordsCount}f
+                          </span>
+                          <span className="font-mono text-[10px] text-stone-dim w-14 text-right flex-shrink-0">
+                            {formatRelativeDate(attempt.createdAt)}
+                          </span>
+                          {delta !== null && delta !== 0 && (
+                            <span
+                              className={`font-mono text-[10px] font-medium w-9 text-right flex-shrink-0 ${
+                                delta > 0 ? 'text-[#4CC38A]' : 'text-[#E56868]'
+                              }`}
+                            >
+                              {delta > 0 ? `+${delta}` : delta}
+                            </span>
+                          )}
+                          <ArrowUpRight className="w-3.5 h-3.5 text-stone-dim group-hover:text-copper flex-shrink-0 transition" />
+                        </button>
+                        <button
+                          onClick={() => deleteAttempt(attempt.id)}
+                          title="Delete attempt"
+                          aria-label="Delete attempt"
+                          className="text-stone-dim/60 hover:text-tally p-1 transition flex-shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </section>
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
