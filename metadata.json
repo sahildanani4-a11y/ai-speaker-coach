@@ -1,0 +1,6 @@
+{
+  "name": "Articulate",
+  "description": "A calm, precision speaking studio. Practice delivery, catch filler words, sharpen structure, and verify accuracy with daily and endless prompts.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
